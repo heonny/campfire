@@ -1,10 +1,8 @@
-Campfire 0.1.1 fills in launch commands for new projects and fixes port handling around restarts.
+Campfire 0.2.0 adds project groups for starting several servers together.
 
-- Selecting a project folder fills the name and default command for Node, Gradle, Cargo, and Go projects.
-- A server whose port is still held by a previous run is no longer reported ready at once. The port check now sees IPv6 and wildcard listeners such as the JVM's.
-- Restart waits for the old server to release its port, so Gradle apps restart cleanly.
-- The log no longer goes blank after jumping to the bottom.
-- The help dialog shows the version and commit hash.
+- **Project groups.** Choose + → New group to select projects that start together with one play button. A group can open one member's log on start, folds by clicking its name, and is edited or ungrouped from its right-click menu.
+- The log pane shows **Ready** once a server's port answers and **Restarting** while a restart is pending; start and stop wait until the restart finishes.
+- Two projects can no longer start on the same port at once.
 
 See CHANGELOG.md for the full list.
 

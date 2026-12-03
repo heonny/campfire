@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-03
+
+### Added
+
+- Project groups: choose **+ → New group** to select projects to start together.
+  - The group's play button starts its stopped members.
+  - Optionally open one member's log when the group starts.
+  - Click the group name to fold or expand it; right-click to edit or ungroup.
+  - Groups are saved in `servers.toml`; older configs load unchanged.
+- The log pane header shows a labeled **Restart** button when there is room.
+- The pane status reads **Ready** once a server's port answers, and
+  **Restarting** while a restart waits for the old process.
+
+### Fixed
+
+- Start and stop are disabled while a restart is pending, so a second launch
+  can no longer race the restart.
+- Starting a project whose port another project is still starting on is
+  refused with a message instead of colliding.
+- The pane header shows the running process's port rather than the edited
+  config's.
+
 ## 0.1.1 - 2026-11-25
 
 ### Added
