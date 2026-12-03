@@ -10,6 +10,8 @@ mod fs_util;
 mod glass;
 mod go_project;
 mod gradle;
+#[cfg(test)]
+mod group_flow_tests;
 mod metrics;
 mod model;
 mod port;
@@ -22,7 +24,7 @@ mod theme;
 mod ui;
 
 use eframe::egui;
-use model::ServerConfig;
+use model::{ServerConfig, ServerGroup};
 use process::kill_tree;
 use process::running::{RunningProcess, Status};
 use process::runtime_state::{self, RuntimeEntry};
@@ -142,7 +144,10 @@ impl Toast {
 
 /// Root application state.
 struct CampfireApp {
+    config_path: Option<PathBuf>,
     servers: Vec<ServerConfig>,
+    groups: Vec<ServerGroup>,
+    group_editor: Option<ServerGroup>,
     /// Live processes, keyed by `ServerConfig::id`.
     running: HashMap<String, RunningProcess>,
     /// Open add/edit form, if any.
@@ -183,19 +188,31 @@ struct CampfireApp {
 
 impl CampfireApp {
     fn new(ctx: egui::Context) -> Self {
-        let servers = match store::load() {
-            Ok(doc) => doc.servers,
+        Self::load(ctx, store::config_path().ok(), runtime_state::state_path())
+    }
+
+    fn load(
+        ctx: egui::Context,
+        config_path: Option<PathBuf>,
+        runtime_path: Option<PathBuf>,
+    ) -> Self {
+        let config = match config_path
+            .as_deref()
+            .ok_or(store::StoreError::NoConfigDir)
+            .and_then(store::load_from)
+        {
+            Ok(doc) => doc,
             Err(err) => {
                 eprintln!("campfire: could not load config, starting empty ({err})");
-                Vec::new()
+                store::ConfigDoc::default()
             }
         };
+        let servers = config.servers;
 
         // Reconcile processes a previous instance left running without getting to
         // run Drop (force-kill / crash). A server whose config still exists is
         // adopted as a recovered "running" card (stop/restart, but no live logs);
         // one whose config was deleted is simply stopped to free its port.
-        let runtime_path = runtime_state::state_path();
         let mut running: HashMap<String, RunningProcess> = HashMap::new();
         let mut runtime: HashMap<String, RuntimeEntry> = HashMap::new();
         let mut toast = None;
@@ -236,7 +253,10 @@ impl CampfireApp {
         }
 
         Self {
+            config_path,
             servers,
+            groups: config.groups,
+            group_editor: None,
             running,
             editor: None,
             pending_delete: None,
@@ -254,42 +274,93 @@ impl CampfireApp {
     }
 
     fn start_server(&mut self, id: &str, ctx: egui::Context) {
-        let Some(server) = self.servers.iter().find(|s| s.id == id).cloned() else {
-            return;
-        };
-        if let Some(port) = server.port
-            && !port::is_port_free(port)
+        if let Err(error) = self.launch_server(id, ctx) {
+            self.toast = Some(Toast::new(error));
+        }
+    }
+
+    fn launch_server(&mut self, id: &str, ctx: egui::Context) -> Result<(), String> {
+        if self.restart_pending.contains_key(id)
+            || self.running.get(id).is_some_and(|p| !p.is_terminal())
         {
-            self.toast = Some(Toast::new(format!(
-                "Can't start '{}': port {port} is already in use.",
-                server.name
-            )));
-            return;
+            return Ok(());
+        }
+        let Some(server) = self.servers.iter().find(|s| s.id == id).cloned() else {
+            return Ok(());
+        };
+        if let Some(port) = server.port {
+            if self
+                .running
+                .values()
+                .any(|p| p.port() == Some(port) && p.status() == &Status::Starting)
+            {
+                return Err(format!(
+                    "Can't start '{}': another project is starting on port {port}.",
+                    server.name
+                ));
+            }
+            if !port::is_port_free(port) {
+                return Err(format!(
+                    "Can't start '{}': port {port} is already in use.",
+                    server.name
+                ));
+            }
         }
         let wake = move || ctx.request_repaint();
-        match RunningProcess::spawn(&server, wake) {
-            Ok(proc) => {
-                self.track_running(&server, proc.pid());
-                self.running.insert(server.id, proc);
-            }
-            Err(err) => {
-                self.toast = Some(Toast::new(format!(
-                    "Failed to start '{}': {err}",
-                    server.name
-                )));
-            }
+        let proc = RunningProcess::spawn(&server, wake)
+            .map_err(|err| format!("Failed to start '{}': {err}", server.name))?;
+        self.track_running(&server, proc.pid());
+        self.running.insert(server.id, proc);
+        Ok(())
+    }
+
+    fn start_group(&mut self, id: &str, ctx: egui::Context) {
+        let Some(group) = self.groups.iter().find(|g| g.id == id) else {
+            return;
+        };
+        let members: Vec<_> = self
+            .servers
+            .iter()
+            .filter(|s| group.members.contains(&s.id))
+            .map(|s| s.id.clone())
+            .collect();
+        if let Some(id) = group.open_log.as_ref().filter(|id| members.contains(id)) {
+            self.workspaces.active_mut().show_log(id);
+        }
+        let errors: Vec<_> = members
+            .iter()
+            .filter_map(|id| self.launch_server(id, ctx.clone()).err())
+            .collect();
+        if !errors.is_empty() {
+            self.toast = Some(Toast::new(errors.join("\n")));
         }
     }
 
     fn apply_action(&mut self, action: Action, ctx: egui::Context) {
         match action {
             Action::Start(id) => self.start_server(&id, ctx),
+            Action::StartGroup(id) => self.start_group(&id, ctx),
+            Action::ToggleGroup(id) => {
+                if let Some(group) = self.groups.iter_mut().find(|g| g.id == id) {
+                    group.collapsed = !group.collapsed;
+                    self.persist();
+                }
+            }
+            Action::EditGroup(id) => {
+                self.group_editor = match id {
+                    Some(id) => self.groups.iter().find(|g| g.id == id).cloned(),
+                    None => Some(ServerGroup::new()),
+                };
+            }
             Action::Stop(id) => {
                 if let Some(proc) = self.running.get_mut(&id) {
                     proc.stop(STOP_GRACE);
                 }
             }
             Action::Restart(id) => {
+                if self.restart_pending.contains_key(&id) {
+                    return;
+                }
                 let active = self.running.get(&id).is_some_and(|p| !p.is_terminal());
                 if active {
                     if let Some(proc) = self.running.get_mut(&id) {
@@ -360,6 +431,11 @@ impl CampfireApp {
     /// if it was selected, and persist. Shared by the editor's Delete button
     /// and the sidebar context menu's Delete.
     fn delete_server(&mut self, id: &str) {
+        self.restart_pending.remove(id);
+        for group in &mut self.groups {
+            group.remove_member(id);
+        }
+        self.groups.retain(|g| !g.members.is_empty());
         self.running.remove(id); // dropped -> Drop force-kills the group
         self.untrack_running(id); // clear runtime + signal registry now
         self.servers.retain(|s| s.id != id);
@@ -416,12 +492,55 @@ impl CampfireApp {
     }
 
     fn persist(&mut self) {
+        if let Err(err) = self.save_config(&self.groups) {
+            self.toast = Some(Toast::new(format!("Failed to save config: {err}")));
+        }
+    }
+
+    fn save_config(&self, groups: &[ServerGroup]) -> Result<(), store::StoreError> {
         let doc = store::ConfigDoc {
             servers: self.servers.clone(),
+            groups: groups.to_vec(),
             ..store::ConfigDoc::default()
         };
-        if let Err(err) = store::save(&doc) {
-            self.toast = Some(Toast::new(format!("Failed to save config: {err}")));
+        store::save_to(
+            self.config_path
+                .as_deref()
+                .ok_or(store::StoreError::NoConfigDir)?,
+            &doc,
+        )
+    }
+
+    fn render_group_editor(&mut self, ctx: &egui::Context) {
+        use ui::groups::GroupChoice;
+        let Some(draft) = &mut self.group_editor else {
+            return;
+        };
+        let Some(choice) = ui::groups::edit(ctx, draft, &self.groups, &self.servers) else {
+            return;
+        };
+        let mut groups = self.groups.clone();
+        match choice {
+            GroupChoice::Cancel => {
+                self.group_editor = None;
+                return;
+            }
+            GroupChoice::Ungroup => groups.retain(|g| g.id != draft.id),
+            GroupChoice::Save => {
+                draft.name = draft.name.trim().to_owned();
+                if let Some(group) = groups.iter_mut().find(|g| g.id == draft.id) {
+                    *group = draft.clone();
+                } else {
+                    groups.push(draft.clone());
+                }
+            }
+        }
+        match self.save_config(&groups) {
+            Ok(()) => {
+                self.groups = groups;
+                self.group_editor = None;
+            }
+            Err(err) => self.toast = Some(Toast::new(format!("Failed to save group: {err}"))),
         }
     }
 
@@ -673,6 +792,8 @@ impl eframe::App for CampfireApp {
         let active = self.running.values().filter(|p| !p.is_terminal()).count();
         let view = ui::View {
             active,
+            groups: &self.groups,
+            restart_pending: &self.restart_pending,
             servers: &self.servers,
             running: &self.running,
             dup_ports: &dup_ports,
@@ -787,6 +908,7 @@ impl eframe::App for CampfireApp {
         }
 
         self.render_delete_confirm(ui.ctx());
+        self.render_group_editor(ui.ctx());
         self.render_toast(ui.ctx());
     }
 }

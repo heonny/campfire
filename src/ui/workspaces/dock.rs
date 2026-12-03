@@ -185,6 +185,12 @@ impl Behavior<String> for DockBehavior<'_> {
                 tile_id,
                 &status,
                 active,
+                if active {
+                    proc.and_then(|p| p.port())
+                } else {
+                    server.port
+                },
+                self.view.restart_pending.contains_key(&server.id),
                 recovered,
                 uptime,
                 self.action,
@@ -253,11 +259,14 @@ fn pane_header(
     tile_id: TileId,
     status: &Status,
     active: bool,
+    port: Option<u16>,
+    restarting: bool,
     recovered: bool,
     uptime: Option<std::time::Duration>,
     action: &mut Option<Action>,
     close: &mut Vec<TileId>,
 ) -> egui::Response {
+    let compact = ui.available_width() < 280.0;
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -268,8 +277,23 @@ fn pane_header(
             if header_icon(ui, icons::edit(), "Edit project").clicked() {
                 *action = Some(Action::OpenEdit(server.id.clone()));
             }
-            if active && header_icon(ui, icons::restart(), "Restart project").clicked() {
-                *action = Some(Action::Restart(server.id.clone()));
+            if active || restarting {
+                let restart = ui
+                    .add_enabled_ui(!restarting, |ui| {
+                        if compact {
+                            header_icon(ui, icons::restart(), "Restart project")
+                        } else {
+                            ui.add(
+                                egui::Button::image_and_text(icons::restart(), "Restart")
+                                    .fill(theme::ACCENT_WEAK),
+                            )
+                            .on_hover_text("Restart project")
+                        }
+                    })
+                    .inner;
+                if restart.clicked() {
+                    *action = Some(Action::Restart(server.id.clone()));
+                }
             }
             let label = if matches!(status, Status::Stopping) {
                 "Force stop"
@@ -283,7 +307,11 @@ fn pane_header(
             } else {
                 icons::start()
             };
-            if header_icon(ui, icon, label).clicked() {
+            if ui
+                .add_enabled_ui(active || !restarting, |ui| header_icon(ui, icon, label))
+                .inner
+                .clicked()
+            {
                 *action = Some(if active {
                     Action::Stop(server.id.clone())
                 } else {
@@ -312,8 +340,10 @@ fn pane_header(
                         }
                         status_dot(ui, status).on_hover_text(&details);
                         let label = match status {
+                            Status::Stopped | Status::Crashed { .. } if restarting => "Restarting",
                             Status::Stopped => "Stopped",
                             Status::Starting => "Starting",
+                            Status::Running if port.is_some() && !recovered => "Ready",
                             Status::Running => "Running",
                             Status::Stopping => "Stopping",
                             Status::Crashed { .. } => "Crashed",
@@ -321,7 +351,7 @@ fn pane_header(
                         ui.weak(egui::RichText::new(label).small())
                             .on_hover_text(details);
                         if ui.available_width() > 60.0
-                            && let Some(port) = server.port
+                            && let Some(port) = port
                         {
                             port_link(ui, port);
                         }
@@ -367,6 +397,8 @@ mod tests {
         let metrics = crate::metrics::Metrics::new();
         let view = View {
             active: 0,
+            groups: &[],
+            restart_pending: &Default::default(),
             servers: &servers,
             running: &HashMap::new(),
             dup_ports: &Default::default(),

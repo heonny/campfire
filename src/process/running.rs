@@ -346,6 +346,10 @@ impl RunningProcess {
         self.pid
     }
 
+    pub fn port(&self) -> Option<u16> {
+        self.port
+    }
+
     pub fn started_at(&self) -> SystemTime {
         self.started_at
     }

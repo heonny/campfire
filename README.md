@@ -74,12 +74,14 @@ cargo build --release
 
 ## Usage
 
-1. Click **+** (Add project) and choose the **working directory** (Browse…).
+1. Choose **+ → New project** and select the **working directory** (Browse…).
 2. Review the detected name and command. Choose a script / binary when there
    are several targets, or enter a command / pick a preset manually.
 3. Optionally set a port, environment variables, or a `.env` file.
 4. Select the server and press **Start**. Watch the logs; **Stop** or
    **Restart** as needed.
+
+Choose **+ → New group** to select projects to start together. The group's play button starts its stopped members. Choose a project under **Log on start** to open its log when starting the group. Click the group name to fold or expand it. Right-click the name to change membership or ungroup.
 
 The in-app **Help** button has the rest. A few notes:
 

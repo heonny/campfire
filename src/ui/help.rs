@@ -25,9 +25,10 @@ pub fn show(ui: &mut egui::Ui) -> bool {
         bullets(
             ui,
             &[
-                "Press + and choose a project folder. Node, Gradle, Cargo, and Go projects \
+                "Choose + → New project and select a folder. Node, Gradle, Cargo, and Go projects \
                  can fill their default command automatically. Review it or select a \
                  script / binary, then save. Presets and manual commands are also available.",
+                "Choose + → New group and select projects to start together. Click the group name to fold its list, or its play button to start stopped members. Right-click the name to edit or ungroup.",
                 "Drag a card into the log area to open its log; the highlighted \
                  half shows where it splits (up to 4 logs). Open log arranges new panes \
                  in two rows; narrow windows show one log at a time. Clicking a card \

@@ -6,8 +6,39 @@
 #![allow(dead_code)] // Public API wired incrementally; some items land in later steps (spawn, UI).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use uuid::Uuid;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerGroup {
+    pub id: String,
+    pub name: String,
+    pub members: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_log: Option<String>,
+    #[serde(default)]
+    pub collapsed: bool,
+}
+
+impl ServerGroup {
+    pub fn new() -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            name: String::new(),
+            members: BTreeSet::new(),
+            open_log: None,
+            collapsed: false,
+        }
+    }
+
+    pub fn remove_member(&mut self, id: &str) {
+        self.members.remove(id);
+        if self.open_log.as_deref() == Some(id) {
+            self.open_log = None;
+        }
+    }
+}
 
 /// A framework preset. Picking one pre-fills a server's command, port, and
 /// typical environment in the UI; every field stays user-editable afterward.

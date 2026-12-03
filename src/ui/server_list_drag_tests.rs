@@ -31,7 +31,7 @@ fn dragging_existing_project_focuses_without_splitting() {
 
 #[test]
 fn dragging_inside_sidebar_reorders_only_on_release() {
-    drag_case("Second", egui::pos2(100.0, 650.0), &["First"], Some((1, 2)));
+    drag_case("Second", egui::pos2(100.0, 650.0), &["First"], Some((1, 3)));
 }
 
 #[test]
@@ -59,6 +59,8 @@ fn drag_case(
     let metrics = crate::metrics::Metrics::new();
     let view = View {
         active: 0,
+        groups: &[],
+        restart_pending: &Default::default(),
         servers: &servers,
         running: &Default::default(),
         dup_ports: &Default::default(),

@@ -35,6 +35,7 @@ On a vague report such as "something in the sidebar is broken" or "the memo fiel
 | User says | Feature IDs |
 |---|---|
 | 프로젝트 목록, 카드, 서버 목록, sidebar, 이름 잘림, 이름이 포트와 겹침 | `project-sidebar` |
+| 수동 그룹, 함께 시작, 그룹 접기, 그룹 해제 | `project-groups` |
 | 순서 바꾸기, 드래그 정렬, reorder, 카드가 튐 | `project-reorder` |
 | 드래그 `(ambiguous)` | `project-reorder`, `log-dock` |
 | 우클릭, 메뉴, 브라우저로 열기, 폴더 열기, 명령 복사, 복제 | `project-context-menu` |
@@ -73,8 +74,8 @@ On a vague report such as "something in the sidebar is broken" or "the memo fiel
 
 - **Where**: 왼쪽 사이드바
 - **Aliases**: 프로젝트 목록, 카드, 서버 목록 (inferred)
-- **UI strings**: "Projects" (untranslated), "No projects yet — press + to add one." (untranslated), "Add project" (untranslated)
-- **Controls**: 카드 클릭 → `Action::ShowLog`, "Add project" (+ 아이콘) → `Action::OpenNew`, ":{port}" 링크 → `port_link`
+- **UI strings**: "Projects", "No projects yet — press + to add one.", "Add project or group"
+- **Controls**: 카드 클릭 → `Action::ShowLog`, + → "New project" → `Action::OpenNew`, ":{port}" 링크 → `port_link`
 - **Code path**:
   - UI: `src/ui/server_list.rs` → `render_card`
   - Handler: `src/main.rs` → `apply_action`, 링크는 `src/system.rs` → `open_url`
@@ -82,6 +83,13 @@ On a vague report such as "something in the sidebar is broken" or "the memo fiel
 - **Tests**: `src/ui/server_list.rs`
 - **Pitfalls**: 좁은 사이드바에서 긴 이름이 포트와 겹침 → 이름에 `Label::truncate`가 없었음, source: `5901c04`
 - **Related**: `project-reorder`, `resource-metrics`
+
+### `project-groups`: 사용자가 고른 서버를 함께 시작
+
+- **Controls**: + → "New group", 그룹 이름 클릭으로 접기, ▶로 시작, 그룹 이름 우클릭 → "Edit group" → "Ungroup"
+- **Code path**: `src/ui/groups.rs`의 편집 창, `src/ui/server_list.rs`의 그룹 헤더, `CampfireApp::start_group`의 실행 처리
+- **Data**: `servers.toml`의 `groups`에 구성원 ID, 접힘 상태, 시작할 때 열 로그를 저장
+- **Tests**: `src/group_flow_tests.rs`, `src/store.rs`
 
 ### `project-reorder`: 카드를 드래그해서 순서를 바꾸고 저장
 
@@ -313,7 +321,7 @@ On a vague report such as "something in the sidebar is broken" or "the memo fiel
 - **UI strings**: "Failed to save config: {err}" (untranslated)
 - **Controls**: none
 - **Code path**:
-  - Data: OS 앱 설정 디렉터리의 com.heonny.campfire/servers.toml, written in `src/store.rs` → `save`, read in `src/store.rs` → `load`, 원자적 쓰기는 `src/fs_util.rs` → `write_atomic`
+  - Data: OS 앱 설정 디렉터리의 com.heonny.campfire/servers.toml, written in `src/store.rs` → `save_to`, read in `src/store.rs` → `load_from`, 원자적 쓰기는 `src/fs_util.rs` → `write_atomic`
   - 모델: `src/model.rs` → `ServerConfig`
 - **Tests**: `src/store.rs`, `src/fs_util.rs`, `src/model.rs`
 - **Pitfalls**: none

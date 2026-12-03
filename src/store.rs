@@ -2,9 +2,9 @@
 //! application-config directory.
 //!
 //! The `*_from`/`*_to` functions take an explicit path and form the testable
-//! core; [`load`]/[`save`] wrap them with the resolved default location.
+//! core; [`config_path`] resolves the default location.
 
-use crate::model::ServerConfig;
+use crate::model::{ServerConfig, ServerGroup};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -26,6 +26,8 @@ pub struct ConfigDoc {
     pub version: u32,
     #[serde(default)]
     pub servers: Vec<ServerConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<ServerGroup>,
 }
 
 impl Default for ConfigDoc {
@@ -33,6 +35,7 @@ impl Default for ConfigDoc {
         Self {
             version: SCHEMA_VERSION,
             servers: Vec::new(),
+            groups: Vec::new(),
         }
     }
 }
@@ -86,16 +89,6 @@ pub fn save_to(path: &Path, doc: &ConfigDoc) -> Result<(), StoreError> {
     })
 }
 
-/// Load from the default OS config location.
-pub fn load() -> Result<ConfigDoc, StoreError> {
-    load_from(&config_path()?)
-}
-
-/// Save to the default OS config location.
-pub fn save(doc: &ConfigDoc) -> Result<(), StoreError> {
-    save_to(&config_path()?, doc)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,6 +119,18 @@ mod tests {
             .push(ServerConfig::from_preset("api", "/srv/api", Preset::NextJs));
         doc.servers
             .push(ServerConfig::from_preset("db", "/srv/db", Preset::Custom));
+        let legacy = toml::to_string(&doc).unwrap();
+        assert!(!legacy.contains("groups"));
+        assert!(
+            toml::from_str::<ConfigDoc>(&legacy)
+                .unwrap()
+                .groups
+                .is_empty()
+        );
+        let mut group = crate::model::ServerGroup::new();
+        group.name = "Admin".into();
+        group.members.insert(doc.servers[0].id.clone());
+        doc.groups.push(group);
         save_to(&path, &doc).unwrap();
         let back = load_from(&path).unwrap();
         assert_eq!(doc, back);

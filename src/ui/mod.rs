@@ -4,6 +4,7 @@
 
 use crate::metrics::Metrics;
 use crate::model::ServerConfig;
+use crate::model::ServerGroup;
 use crate::process::running::{RunningProcess, Status};
 use eframe::egui;
 use std::collections::{BTreeSet, HashMap};
@@ -11,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 pub mod banner;
 pub mod confirm;
 pub mod editor;
+pub mod groups;
 pub mod help;
 pub mod icons;
 pub mod log_view;
@@ -40,6 +42,9 @@ pub enum Action {
         to: usize,
     },
     OpenNew,
+    EditGroup(Option<String>),
+    StartGroup(String),
+    ToggleGroup(String),
     OpenEdit(String),
     OpenHelp,
     /// Collapse or expand the sidebar (project list).
@@ -61,6 +66,8 @@ pub struct View<'a> {
     /// How many servers are live (non-terminal), for the sidebar's count.
     pub active: usize,
     pub servers: &'a [ServerConfig],
+    pub groups: &'a [ServerGroup],
+    pub restart_pending: &'a HashMap<String, std::time::Instant>,
     pub running: &'a HashMap<String, RunningProcess>,
     pub dup_ports: &'a BTreeSet<u16>,
     /// The ACTIVE workspace's focused pane, for the sidebar highlight.

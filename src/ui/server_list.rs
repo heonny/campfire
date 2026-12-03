@@ -8,7 +8,7 @@ use super::{
     Action, SidebarDrag, View, icon_button, icons, port_link, status_dot, status_dot_fill,
     status_text,
 };
-use crate::model::ServerConfig;
+use crate::model::{ServerConfig, ServerGroup};
 use crate::process::running::Status;
 use crate::theme;
 use eframe::egui;
@@ -47,13 +47,22 @@ pub fn show(
                     ui.spacing_mut().item_spacing.x = 4.0;
                     // Re-inset the button by the margin the frame no longer has.
                     ui.add_space(gutter);
-                    if ui
+                    let add = ui
                         .add(icon_button(icons::add()))
-                        .on_hover_text("Add project")
-                        .clicked()
-                    {
-                        *action = Some(Action::OpenNew);
-                    }
+                        .on_hover_text("Add project or group");
+                    egui::Popup::menu(&add).show(|ui| {
+                        if ui.button("New project").clicked() {
+                            *action = Some(Action::OpenNew);
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(!view.servers.is_empty(), egui::Button::new("New group"))
+                            .clicked()
+                        {
+                            *action = Some(Action::EditGroup(None));
+                            ui.close();
+                        }
+                    });
                     // Collapse lives with the list it collapses (the rail has
                     // the matching expand button).
                     if ui
@@ -106,43 +115,137 @@ pub fn show(
                         ui.weak("No projects yet — press + to add one.");
                         return;
                     }
-                    let mut rows = Vec::with_capacity(view.servers.len());
-                    for server in view.servers {
-                        let response = ui
-                            .push_id(&server.id, |ui| render_card(ui, view, server, action))
-                            .inner;
-                        rows.push(response.rect);
-                        if response.dragged() || response.drag_stopped() {
-                            drag.server = Some(server.id.clone());
-                            drag.finished = response.drag_stopped();
-                        }
+                    let mut sections = vec![Vec::new(); view.groups.len() + 1];
+                    for (index, server) in view.servers.iter().enumerate() {
+                        let section = view
+                            .groups
+                            .iter()
+                            .position(|g| g.members.contains(&server.id))
+                            .unwrap_or(view.groups.len());
+                        sections[section].push(index);
                     }
-                    if let Some(server) = &drag.server
-                        && let Some(pos) = ui.ctx().pointer_hover_pos()
-                        && ui.clip_rect().contains(pos)
-                        && !dock_rect.is_some_and(|rect| rect.contains(pos))
-                    {
-                        let from = view.servers.iter().position(|s| s.id == *server).unwrap();
-                        let slot = rows.iter().take_while(|r| pos.y > r.center().y).count();
-                        let to = if slot > from { slot - 1 } else { slot };
-                        if from != to {
-                            let y = if slot == rows.len() {
-                                rows.last().unwrap().bottom() + 3.0
-                            } else {
-                                rows[slot].top() - 3.0
-                            };
-                            ui.painter().hline(
-                                rows[0].x_range(),
-                                y,
-                                egui::Stroke::new(2.0, theme::ACCENT),
-                            );
-                            if drag.finished {
-                                *action = Some(Action::Reorder { from, to });
+                    for (section, members) in sections.iter().enumerate() {
+                        if members.is_empty() {
+                            continue;
+                        }
+                        if let Some(group) = view.groups.get(section) {
+                            ui.push_id(&group.id, |ui| {
+                                group_header(ui, view, group, members, action)
+                            });
+                            if group.collapsed {
+                                continue;
                             }
+                        }
+                        let cards = section_cards(ui, view, members, action, dock_rect);
+                        if cards.server.is_some() {
+                            drag = cards;
                         }
                     }
                 });
         });
+    drag
+}
+
+fn group_header(
+    ui: &mut egui::Ui,
+    view: &View,
+    group: &ServerGroup,
+    members: &[usize],
+    action: &mut Option<Action>,
+) {
+    let ids = members.iter().map(|&index| &view.servers[index].id);
+    let active = ids
+        .clone()
+        .filter(|id| view.running.get(*id).is_some_and(|p| !p.is_terminal()))
+        .count();
+    let can_start = ids.clone().any(|id| {
+        !view.restart_pending.contains_key(id)
+            && view.running.get(id).is_none_or(|p| p.is_terminal())
+    });
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add_enabled(can_start, icon_button(icons::start()))
+                .on_hover_text(format!("Start stopped projects in {}", group.name))
+                .clicked()
+            {
+                *action = Some(Action::StartGroup(group.id.clone()));
+            }
+            ui.weak(format!("{active}/{}", members.len()));
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let arrow = if group.collapsed {
+                    icons::chevron_down()
+                        .rotate(-std::f32::consts::FRAC_PI_2, egui::Vec2::splat(0.5))
+                } else {
+                    icons::chevron_down()
+                };
+                let header = ui
+                    .add(
+                        egui::Button::image_and_text(arrow, &group.name)
+                            .truncate()
+                            .frame_when_inactive(false),
+                    )
+                    .on_hover_text(&group.name);
+                if header.clicked() {
+                    *action = Some(Action::ToggleGroup(group.id.clone()));
+                }
+                header.context_menu(|ui| {
+                    if ui.button("Edit group").clicked() {
+                        *action = Some(Action::EditGroup(Some(group.id.clone())));
+                        ui.close();
+                    }
+                });
+            });
+        });
+    });
+}
+
+fn section_cards(
+    ui: &mut egui::Ui,
+    view: &View,
+    members: &[usize],
+    action: &mut Option<Action>,
+    dock_rect: Option<egui::Rect>,
+) -> SidebarDrag {
+    let mut rows = Vec::with_capacity(members.len());
+    let mut drag = SidebarDrag::default();
+    let mut source = None;
+    for (position, &index) in members.iter().enumerate() {
+        let server = &view.servers[index];
+        let response = ui
+            .push_id(&server.id, |ui| render_card(ui, view, server, action))
+            .inner;
+        rows.push(response.rect);
+        if response.dragged() || response.drag_stopped() {
+            drag.server = Some(server.id.clone());
+            drag.finished = response.drag_stopped();
+            source = Some(position);
+        }
+    }
+    if let Some(source) = source
+        && let Some(pos) = ui.ctx().pointer_hover_pos()
+        && ui.clip_rect().contains(pos)
+        && !dock_rect.is_some_and(|rect| rect.contains(pos))
+        && (view.groups.is_empty()
+            || (rows[0].top() - 3.0..=rows.last().unwrap().bottom() + 3.0).contains(&pos.y))
+    {
+        let slot = rows.iter().take_while(|r| pos.y > r.center().y).count();
+        if slot != source && slot != source + 1 {
+            let (to, y) = if slot < members.len() {
+                (members[slot], rows[slot].top() - 3.0)
+            } else {
+                (members[slot - 1] + 1, rows[slot - 1].bottom() + 3.0)
+            };
+            ui.painter()
+                .hline(rows[0].x_range(), y, egui::Stroke::new(2.0, theme::ACCENT));
+            if drag.finished {
+                *action = Some(Action::Reorder {
+                    from: members[source],
+                    to,
+                });
+            }
+        }
+    }
     drag
 }
 
