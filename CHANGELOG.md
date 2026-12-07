@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **Git pull** in a project's right-click menu fast-forwards its working
+  directory (`git pull --ff-only`) and shows the result in a banner. When the
+  repository needs credentials that no credential helper or SSH key supplies,
+  the banner says so instead of prompting.
+
 ## 0.2.0 - 2026-12-03
 
 ### Added

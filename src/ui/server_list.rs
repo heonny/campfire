@@ -336,7 +336,7 @@ fn render_card(
 }
 
 /// The right-click menu: lifecycle actions (Start, or Stop/Restart while
-/// running), OS hand-offs (browser, folder, clipboard), then management
+/// running), OS hand-offs (browser, folder, clipboard) and Git pull, then management
 /// (Open log, Duplicate, Edit), then Delete — set apart and
 /// error-colored, like the editor's Delete button, as the one destructive item.
 /// egui already styles context menus full-width and flat at rest, so the only
@@ -383,6 +383,10 @@ fn card_context_menu(
         }
         if ui.button("Copy command").clicked() {
             ui.ctx().copy_text(server.command.clone());
+            ui.close();
+        }
+        if ui.button("Git pull").clicked() {
+            *action = Some(Action::GitPull(id.clone()));
             ui.close();
         }
         ui.add_space(4.0);

@@ -7,6 +7,7 @@
 mod ansi;
 mod cargo_project;
 mod fs_util;
+mod git;
 mod glass;
 mod go_project;
 mod gradle;
@@ -29,8 +30,9 @@ use process::kill_tree;
 use process::running::{RunningProcess, Status};
 use process::runtime_state::{self, RuntimeEntry};
 use process::shutdown;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use ui::Action;
 use ui::editor::{EditorForm, EditorOutcome};
@@ -184,6 +186,12 @@ struct CampfireApp {
     /// renders first each frame and needs it to tell a card drag released over
     /// the dock (a drop) apart from a reorder within the list.
     dock_rect: Option<egui::Rect>,
+    /// Servers with a `git pull` in flight. A second pull in the same repo
+    /// would only fail on git's `index.lock`, so repeat clicks are ignored.
+    pulling: HashSet<String>,
+    /// Finished `git pull` runs, sent from their background threads.
+    git_tx: mpsc::Sender<git::PullResult>,
+    git_rx: mpsc::Receiver<git::PullResult>,
 }
 
 impl CampfireApp {
@@ -252,6 +260,7 @@ impl CampfireApp {
             }
         }
 
+        let (git_tx, git_rx) = mpsc::channel();
         Self {
             config_path,
             servers,
@@ -270,6 +279,9 @@ impl CampfireApp {
             runtime_path,
             sidebar_collapsed: false,
             dock_rect: None,
+            pulling: HashSet::new(),
+            git_tx,
+            git_rx,
         }
     }
 
@@ -385,6 +397,17 @@ impl CampfireApp {
             Action::ClearLogs(id) => {
                 if let Some(proc) = self.running.get_mut(&id) {
                     proc.clear_logs();
+                }
+            }
+            Action::GitPull(id) => {
+                if let Some(server) = self.servers.iter().find(|s| s.id == id)
+                    && self.pulling.insert(id)
+                {
+                    self.toast = Some(Toast::titled(
+                        "Git pull",
+                        format!("Pulling '{}'…", server.name),
+                    ));
+                    git::spawn_pull(server, self.git_tx.clone(), move || ctx.request_repaint());
                 }
             }
             Action::OpenLog(id) => {
@@ -708,6 +731,18 @@ impl eframe::App for CampfireApp {
                     notices.push(("Crashed", format!("'{}' exited{exit}.", name())));
                 }
                 _ => {}
+            }
+        }
+        while let Ok(pull) = self.git_rx.try_recv() {
+            self.pulling.remove(&pull.server_id);
+            let name = self
+                .servers
+                .iter()
+                .find(|s| s.id == pull.server_id)
+                .map_or(pull.server_id.as_str(), |s| s.name.as_str());
+            match pull.outcome {
+                Ok(summary) => notices.push(("Git pull", format!("'{name}': {summary}"))),
+                Err(reason) => notices.push(("Git pull failed", format!("'{name}': {reason}"))),
             }
         }
         // Several in one frame share a banner (there is only one slot).

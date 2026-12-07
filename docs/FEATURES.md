@@ -109,14 +109,15 @@ On a vague report such as "something in the sidebar is broken" or "the memo fiel
 ### `project-context-menu`: 카드 우클릭 메뉴
 
 - **Where**: 사이드바 카드 → 우클릭
-- **Aliases**: 우클릭 메뉴, 브라우저로 열기, 폴더 열기, 명령 복사, 복제 (inferred)
-- **UI strings**: "Open in browser", "Reveal working dir", "Copy command", "Open log", "Duplicate", "Edit", "Delete" (all untranslated)
-- **Controls**: "Start" / "Stop" / "Restart" → `Action::Start` / `Action::Stop` / `Action::Restart`, "Open in browser" → `open_url`, "Reveal working dir" → `reveal_dir`, "Copy command" → `copy_text`, "Open log" → `Action::OpenLog`, "Duplicate" → `Action::Duplicate`, "Edit" → `Action::OpenEdit`, "Delete" → `Action::Delete`
+- **Aliases**: 우클릭 메뉴, 브라우저로 열기, 폴더 열기, 명령 복사, 깃 풀, 복제 (inferred)
+- **UI strings**: "Open in browser", "Reveal working dir", "Copy command", "Git pull", "Open log", "Duplicate", "Edit", "Delete" (all untranslated)
+- **Controls**: "Start" / "Stop" / "Restart" → `Action::Start` / `Action::Stop` / `Action::Restart`, "Open in browser" → `open_url`, "Reveal working dir" → `reveal_dir`, "Copy command" → `copy_text`, "Git pull" → `Action::GitPull` → `git::spawn_pull` (result shown as a banner), "Open log" → `Action::OpenLog`, "Duplicate" → `Action::Duplicate`, "Edit" → `Action::OpenEdit`, "Delete" → `Action::Delete`
 - **Code path**:
   - UI: `src/ui/server_list.rs` → `card_context_menu`
   - OS 연동: `src/system.rs` → `reveal_dir`
   - Handler: `src/main.rs` → `apply_action`
-- **Tests**: none
+  - Git pull: `src/git.rs` → `spawn_pull`, `summarize`
+- **Tests**: `src/git.rs` → `tests` (pull 결과 요약, 인증 실패 판별)
 - **Pitfalls**: 메뉴에 "Open in browser"가 없음 → 포트가 설정된 프로젝트에만 표시, source: `src/ui/server_list.rs` → `card_context_menu`
 - **Related**: `server-lifecycle`, `delete-project`, `project-editor`
 

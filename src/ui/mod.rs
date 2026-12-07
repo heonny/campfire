@@ -28,6 +28,8 @@ pub enum Action {
     Duplicate(String),
     Delete(String),
     ClearLogs(String),
+    /// Fast-forward the server's working directory from its upstream.
+    GitPull(String),
     /// Open this server's log in the active workspace at an automatic position
     /// (the accessible non-drag path: the card context menu).
     OpenLog(String),
