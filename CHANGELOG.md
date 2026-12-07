@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-07
+
 ### Added
 
 - **Git pull** in a project's right-click menu fast-forwards its working

@@ -1,8 +1,6 @@
-Campfire 0.2.0 adds project groups for starting several servers together.
+Campfire 0.3.0 adds Git pull to the project menu.
 
-- **Project groups.** Choose + → New group to select projects that start together with one play button. A group can open one member's log on start, folds by clicking its name, and is edited or ungrouped from its right-click menu.
-- The log pane shows **Ready** once a server's port answers and **Restarting** while a restart is pending; start and stop wait until the restart finishes.
-- Two projects can no longer start on the same port at once.
+- **Git pull.** Right-click a project and choose Git pull to fast-forward its working directory (`git pull --ff-only`). The result appears in a banner. If the repository needs credentials that no credential helper or SSH key supplies, the banner says so instead of prompting. A pull that runs longer than 60 seconds is stopped.
 
 See CHANGELOG.md for the full list.
 
