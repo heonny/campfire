@@ -8,6 +8,10 @@
 
 <p align="center"><b>English</b> · <a href="README_KO.md">한국어</a></p>
 
+<p align="center">
+  <img src="assets/images/demo-1.png" alt="Campfire running two servers side by side">
+</p>
+
 Start, stop, and restart servers written in any language or framework, watch
 their logs live, and catch port clashes — all from one window. Built in Rust
 with egui, so it's a single lightweight binary (~9 MB) with no runtime to

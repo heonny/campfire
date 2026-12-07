@@ -8,6 +8,10 @@
 
 <p align="center"><a href="README.md">English</a> · <b>한국어</b></p>
 
+<p align="center">
+  <img src="assets/images/demo-1.png" alt="두 서버를 나란히 띄운 Campfire 화면">
+</p>
+
 언어나 프레임워크에 상관없이 서버를 시작·중지·재시작하고, 로그를 실시간으로
 보고, 포트 충돌을 잡아냅니다 — 모두 한 창에서. Rust와 egui로 만들어 별도 런타임
 설치가 필요 없는 단일 경량 바이너리(~9 MB)입니다.
